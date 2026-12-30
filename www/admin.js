@@ -2,6 +2,9 @@ import { auth, db } from './firebase-config.js';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithCredential,
+  signInWithPopup,
   signOut
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {
@@ -24,7 +27,9 @@ let darkMode = localStorage.getItem('bs_admin_theme') === 'dark';
 const I18N = {
   hi: {
     gateTitle: 'ओनर एडमिन लॉगिन',
-    gateSub: 'केवल अधिकृत एडमिन (admins collection) ही लॉगिन कर सकते हैं।',
+    gateSub: 'केवल ogami1201@gmail.com (अधिकृत एडमिन) ही लॉगिन कर सकते हैं।',
+    googleLoginBtn: 'Google से डायरेक्ट लॉगिन करें',
+    orEmail: '— या ईमेल और पासवर्ड से —',
     loginBtn: '🔐 एडमिन पैनल खोलें',
     kpiUsers: 'कुल ग्राहक',
     kpiPending: 'पेंडिंग ऑर्डर्स',
@@ -47,7 +52,9 @@ const I18N = {
   },
   en: {
     gateTitle: 'Owner Admin Login',
-    gateSub: 'Only authorized admins (admins collection) can access this panel.',
+    gateSub: 'Only ogami1201@gmail.com (authorized admin) can access this panel.',
+    googleLoginBtn: 'Sign in directly with Google',
+    orEmail: '— or with email & password —',
     loginBtn: '🔐 Unlock Admin Panel',
     kpiUsers: 'Total Customers',
     kpiPending: 'Pending Orders',
@@ -149,12 +156,54 @@ let contentTab = 'products';
 let unsubs = [];
 
 // ---------- Admin Auth ----------
+const ALLOWED_ADMIN_EMAIL = 'ogami1201@gmail.com';
+
+window.adminGoogleLogin = async function() {
+  const errBox = document.getElementById('gateErrBox');
+  if (errBox) errBox.style.display = 'none';
+  const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  if (isNative && window.Capacitor?.Plugins?.FirebaseAuthentication) {
+    try {
+      showToast(lang === 'hi' ? 'Google लॉगिन खुल रहा है...' : 'Opening Google Sign-In...');
+      const res = await window.Capacitor.Plugins.FirebaseAuthentication.signInWithGoogle();
+      const idToken = res?.credential?.idToken;
+      if (!idToken) throw new Error(lang === 'hi' ? 'Google टोकन नहीं मिला' : 'No Google ID token returned');
+      const cred = GoogleAuthProvider.credential(idToken);
+      await signInWithCredential(auth, cred);
+    } catch (e) {
+      if (errBox) {
+        errBox.textContent = (e && e.message) || (lang === 'hi' ? 'Google लॉगिन रद्द या त्रुटि' : 'Google login cancelled/error');
+        errBox.style.display = 'block';
+      }
+    }
+    return;
+  }
+  try {
+    showToast(lang === 'hi' ? 'Google लॉगिन खुल रहा है...' : 'Opening Google Sign-In...');
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  } catch (e) {
+    if (errBox) {
+      errBox.textContent = (e && e.message) || 'Google login failed';
+      errBox.style.display = 'block';
+    }
+  }
+};
+
 window.adminLogin = async function() {
   const email = (document.getElementById('admEmail')?.value || '').trim();
   const pass = document.getElementById('admPass')?.value || '';
   const errBox = document.getElementById('gateErrBox');
   if (errBox) errBox.style.display = 'none';
   if (!email || !pass) { showToast('Email & Password भरें'); return; }
+  if (email.toLowerCase() !== ALLOWED_ADMIN_EMAIL) {
+    if (errBox) {
+      errBox.innerHTML = lang === 'hi'
+        ? `Access Denied! केवल <b>${ALLOWED_ADMIN_EMAIL}</b> से ही लॉगिन की अनुमति है।`
+        : `Access Denied! Only <b>${ALLOWED_ADMIN_EMAIL}</b> is allowed.`;
+      errBox.style.display = 'block';
+    }
+    return;
+  }
   try {
     showToast('सत्यापन हो रहा है...');
     await signInWithEmailAndPassword(auth, email, pass);
@@ -167,6 +216,7 @@ window.adminLogin = async function() {
 };
 
 window.adminLogout = async function() {
+  try { await window.Capacitor?.Plugins?.FirebaseAuthentication?.signOut?.(); } catch {}
   await signOut(auth);
   showToast('लॉगआउट हो गया');
 };
@@ -188,9 +238,23 @@ onAuthStateChanged(auth, async (user) => {
     return;
   }
 
+  const userEmail = (user.email || '').trim().toLowerCase();
+  if (userEmail !== ALLOWED_ADMIN_EMAIL) {
+    try { await window.Capacitor?.Plugins?.FirebaseAuthentication?.signOut?.(); } catch {}
+    await signOut(auth);
+    if (errBox) {
+      errBox.innerHTML = lang === 'hi'
+        ? `Access Denied! केवल <b>${ALLOWED_ADMIN_EMAIL}</b> से ही एडमिन लॉगिन की अनुमति है। (${esc(user.email || 'Unknown')})`
+        : `Access Denied! Only <b>${ALLOWED_ADMIN_EMAIL}</b> is allowed. (${esc(user.email || 'Unknown')})`;
+      errBox.style.display = 'block';
+    }
+    return;
+  }
+
   try {
     const admSnap = await getDoc(doc(db, 'admins', user.uid));
     if (!admSnap.exists()) {
+      try { await window.Capacitor?.Plugins?.FirebaseAuthentication?.signOut?.(); } catch {}
       await signOut(auth);
       if (errBox) {
         errBox.innerHTML = `Access Denied! UID <b>${esc(user.uid)}</b> को Firestore के <code>admins</code> कलेक्शन में जोड़ें।`;
