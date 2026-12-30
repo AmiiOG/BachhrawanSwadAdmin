@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>Swad Admin Panel</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <div id="splashScreen" class="splash-screen">
+    <img src="logo.png" alt="Swad Admin" class="splash-logo" />
+    <div style="font-size:15px;font-weight:800;color:#d35400;">Swad Admin Panel</div>
+    <div style="position:absolute;bottom:24px;font-size:12px;color:#6b5b4f;">Owner Control Center • v1.0.0</div>
+  </div>
+
+  <div id="appToast" class="app-toast"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-row">
+        <img src="logo.png" alt="Logo" />
+        <div>
+          <div style="font-size:15px;font-weight:800;line-height:1.1;">Swad Admin</div>
+          <span class="admin-badge" id="adminStatusBadge">🔒 Auth Check</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="themeBtn" class="icon-btn" onclick="window.toggleTheme()">🌙</button>
+        <div class="lang-pill" onclick="window.toggleLang()">
+          <span id="langHi" class="active">हिन्दी</span>
+          <span id="langEn">EN</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Gate Screen (until Admin verified) -->
+    <main id="authGateView" class="viewport" style="display:block;">
+      <div class="card" style="margin-top:24px;text-align:center;">
+        <img src="logo.png" alt="Logo" style="width:72px;height:72px;margin:0 auto 10px;object-fit:contain;" />
+        <div style="font-size:20px;font-weight:800;margin-bottom:4px;" data-i18n="gateTitle">ओनर एडमिन लॉगिन</div>
+        <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:16px;" data-i18n="gateSub">केवल अधिकृत एडमिन (admins collection) ही लॉगिन कर सकते हैं।</div>
+        <input id="admEmail" class="app-input" type="email" placeholder="Admin Email" />
+        <input id="admPass" class="app-input" type="password" placeholder="Password" />
+        <button class="btn btn-orange" style="width:100%;" onclick="window.adminLogin()" data-i18n="loginBtn">🔐 एडमिन पैनल खोलें</button>
+        <div id="gateErrBox" style="margin-top:12px;font-size:12px;color:#e74c3c;display:none;"></div>
+      </div>
+    </main>
+
+    <!-- Main 5-Tab Admin Console (hidden until verified) -->
+    <main id="adminMainView" class="viewport" style="display:none;">
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="tab-pane active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-lbl" data-i18n="kpiUsers">कुल ग्राहक</div>
+            <div id="kpiUsersVal" class="kpi-val">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl" data-i18n="kpiPending">पेंडिंग ऑर्डर्स</div>
+            <div id="kpiOrdersVal" class="kpi-val">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl" data-i18n="kpiWallets">वॉलेट रिक्वेस्ट</div>
+            <div id="kpiWalletReqVal" class="kpi-val">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl" data-i18n="kpiVisits">कुल चाय विज़िट्स</div>
+            <div id="kpiVisitsVal" class="kpi-val">0</div>
+          </div>
+        </div>
+
+        <!-- Shop Open/Closed & Timings Quick Control -->
+        <div class="card">
+          <div style="font-weight:800;font-size:15px;margin-bottom:8px;" data-i18n="shopCtrlHead">🏪 दुकान और समय कंट्रोल</div>
+          <div class="segmented" style="margin-bottom:10px;">
+            <button id="shopOpenBtn" class="seg-btn active" onclick="window.setShopOpenFlag(true)">🟢 खुली है (Open)</button>
+            <button id="shopClosedBtn" class="seg-btn" onclick="window.setShopOpenFlag(false)">🔴 बंद है (Closed)</button>
+          </div>
+          <input id="cfgOpenTime" class="app-input" placeholder="खुलने का समय (जैसे 05:00)" value="05:00" />
+          <input id="cfgCloseTime" class="app-input" placeholder="बंद होने का समय (जैसे 20:30)" value="20:30" />
+          <input id="cfgNote" class="app-input" placeholder="खास संदेश (जैसे आज ताज़ा जलेबी तैयार है)" />
+          <button class="btn btn-orange" style="width:100%;" onclick="window.saveShopConfig()">💾 दुकान सेटिंग सेव करें</button>
+        </div>
+
+        <div style="font-weight:800;font-size:15px;margin:10px 2px 8px;" data-i18n="recentActHead">⚡ ताज़ा यूज़र एक्टिविटी</div>
+        <div id="activityFeedBox"></div>
+      </section>
+
+      <!-- TAB 2: ORDERS & WALLET REQUESTS -->
+      <section id="tab-orders" class="tab-pane">
+        <div class="segmented">
+          <button id="ordSegReq" class="seg-btn active" onclick="window.setOrdTab('requests')" data-i18n="segWalletReq">💳 वॉलेट रिक्वेस्ट</button>
+          <button id="ordSegOrders" class="seg-btn" onclick="window.setOrdTab('orders')" data-i18n="segOrders">📦 ऑर्डर्स</button>
+          <button id="ordSegTokens" class="seg-btn" onclick="window.setOrdTab('tokens')" data-i18n="segTokens">🎫 टोकन</button>
+        </div>
+        <div id="ordersAdminContainer"></div>
+      </section>
+
+      <!-- TAB 3: USERS, CHAI PASS & WALLET -->
+      <section id="tab-users" class="tab-pane">
+        <input id="userSearchInput" class="app-input" type="search" placeholder="🔍 नाम, ईमेल, फ़ोन या UID खोजें..." oninput="window.renderUsersTab()" />
+        <div id="usersAdminContainer"></div>
+      </section>
+
+      <!-- TAB 4: PRODUCTS, MENU & ANNOUNCEMENTS -->
+      <section id="tab-content" class="tab-pane">
+        <div class="segmented">
+          <button id="cntSegProd" class="seg-btn active" onclick="window.setContentTab('products')" data-i18n="segProd">🛍️ प्रोडक्ट्स</button>
+          <button id="cntSegNews" class="seg-btn" onclick="window.setContentTab('news')" data-i18n="segNews">📢 बछरावाँ बातें</button>
+        </div>
+        <div id="contentAdminContainer"></div>
+      </section>
+
+      <!-- TAB 5: BROADCAST & SETTINGS -->
+      <section id="tab-settings" class="tab-pane">
+        <div class="card">
+          <div style="font-weight:800;font-size:15px;margin-bottom:8px;" data-i18n="broadcastHead">🔔 लाइव ऐप ब्रॉडकास्ट / अलर्ट</div>
+          <input id="bcTitle" class="app-input" placeholder="शीर्षक (जैसे आज स्पेशल गेंद पकौड़ा)" />
+          <input id="bcMsg" class="app-input" placeholder="संदेश लिखें..." />
+          <button class="btn btn-orange" style="width:100%;" onclick="window.sendBroadcast()">📢 ऐप पर ब्रॉडकास्ट करें</button>
+        </div>
+        <div class="card">
+          <div style="font-weight:800;font-size:15px;margin-bottom:6px;" data-i18n="secCardHead">🔒 एडमिन सुरक्षा</div>
+          <div id="adminInfoText" style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">---</div>
+          <button class="btn btn-red" style="width:100%;" onclick="window.adminLogout()">🚪 सुरक्षित लॉगआउट</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Admin 5-Tab Bottom Dock -->
+    <nav id="adminBottomDock" class="bottom-dock" style="display:none;">
+      <button class="dock-item active" data-tab="overview" onclick="window.switchTab('overview')">
+        <span class="ico">📊</span><span class="lbl" data-i18n="navOver">ओवरव्यू</span>
+      </button>
+      <button class="dock-item" data-tab="orders" onclick="window.switchTab('orders')">
+        <span class="ico">📦</span><span class="lbl" data-i18n="navOrd">ऑर्डर्स</span>
+      </button>
+      <button class="dock-item" data-tab="users" onclick="window.switchTab('users')">
+        <span class="ico">👥</span><span class="lbl" data-i18n="navUsers">ग्राहक</span>
+      </button>
+      <button class="dock-item" data-tab="content" onclick="window.switchTab('content')">
+        <span class="ico">🍽️</span><span class="lbl" data-i18n="navMenu">शॉप/मेनू</span>
+      </button>
+      <button class="dock-item" data-tab="settings" onclick="window.switchTab('settings')">
+        <span class="ico">⚙️</span><span class="lbl" data-i18n="navSet">सेटिंग्स</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="sheetBackdrop" class="sheet-backdrop" onclick="if(event.target===this) window.closeSheet()">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div id="sheetContent"></div>
+    </div>
+  </div>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
