@@ -274,12 +274,72 @@ onAuthStateChanged(auth, async (user) => {
   const infoEl = document.getElementById('adminInfoText');
   if (infoEl) infoEl.innerHTML = `Email: <b>${esc(user.email)}</b><br/>UID: <code>${esc(user.uid)}</code>`;
 
+  // Sound chime helper for incoming orders & wallet requests
+  function playAdminAlertChime() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [[880, 0, 0.16], [1174.66, 0.18, 0.24]].forEach(([freq, start, dur]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(0.22, now + start);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur);
+      });
+    } catch {}
+  }
+  window.testAdminAlert = function() {
+    playAdminAlertChime();
+    haptic('HEAVY');
+    showToast(lang === 'hi' ? '🔔 ऑर्डर अलर्ट साउंड चालू है!' : '🔔 Order alert sound active!');
+  };
+
+  let walletInit = false;
+  const knownWalletIds = new Set();
+  let ordersInit = false;
+  const knownOrderIds = new Set();
+
   // Attach real-time listeners
   unsubs.push(onSnapshot(collection(db, 'users'), s => { usersList = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAllTabs(); }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'swad_wallets'), s => { walletsMap = {}; s.docs.forEach(d => { walletsMap[d.id] = d.data(); }); renderAllTabs(); }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'chai_passes'), s => { passesMap = {}; s.docs.forEach(d => { passesMap[d.id] = d.data(); }); renderAllTabs(); }, () => {}));
-  unsubs.push(onSnapshot(query(collection(db, 'wallet_requests'), orderBy('timestamp', 'desc')), s => { walletReqs = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAllTabs(); }, () => {}));
-  unsubs.push(onSnapshot(query(collection(db, 'orders'), orderBy('timestamp', 'desc')), s => { ordersList = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAllTabs(); }, () => {}));
+  unsubs.push(onSnapshot(query(collection(db, 'wallet_requests'), orderBy('timestamp', 'desc')), s => {
+    const docs = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (walletInit) {
+      const hasNew = docs.some(d => !knownWalletIds.has(d.id) && (d.status || 'Pending') === 'Pending');
+      if (hasNew) {
+        playAdminAlertChime();
+        haptic('HEAVY');
+        showToast(lang === 'hi' ? '💳 नई वॉलेट रिक्वेस्ट आई है!' : '💳 New Wallet Request received!');
+      }
+    }
+    docs.forEach(d => knownWalletIds.add(d.id));
+    walletInit = true;
+    walletReqs = docs;
+    renderAllTabs();
+  }, () => {}));
+  unsubs.push(onSnapshot(query(collection(db, 'orders'), orderBy('timestamp', 'desc')), s => {
+    const docs = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (ordersInit) {
+      const hasNew = docs.some(d => !knownOrderIds.has(d.id));
+      if (hasNew) {
+        playAdminAlertChime();
+        haptic('HEAVY');
+        showToast(lang === 'hi' ? '🔔 नया ऑर्डर आया है!' : '🔔 New Order received!');
+      }
+    }
+    docs.forEach(d => knownOrderIds.add(d.id));
+    ordersInit = true;
+    ordersList = docs;
+    renderAllTabs();
+  }, () => {}));
   unsubs.push(onSnapshot(query(collection(db, 'tokens'), orderBy('timestamp', 'desc')), s => { tokensList = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAllTabs(); }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'app_products'), s => { productsList = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAllTabs(); }, () => {}));
   unsubs.push(onSnapshot(query(collection(db, 'app_announcements'), orderBy('createdAt', 'desc')), s => { newsList = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAllTabs(); }, () => {}));
